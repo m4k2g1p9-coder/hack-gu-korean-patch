@@ -1,0 +1,45 @@
+{
+    "title":  ".hack//G.U. Last Recode 한글패치",
+    "note":  "게임이 설치된 폴더(cpk 폴더가 든 hackGU 폴더)를 확인하고 [설치]를 누르세요. 게임은 꺼 두세요.",
+    "games":  [
+                  {
+                      "name":  ".hack//G.U. Last Recode",
+                      "detect":  [
+                                     "cpk"
+                                 ],
+                      "steamDirs":  [
+                                        "hackGU"
+                                    ],
+                      "process":  [
+                                      "hackGU"
+                                  ],
+                      "actions":  [
+                                      {
+                                          "id":  "install",
+                                          "label":  "설치",
+                                          "run":  "Patch.ps1",
+                                          "args":  [
+                                                       "-Mode",
+                                                       "Install",
+                                                       "-GameDir",
+                                                       "{dir}"
+                                                   ],
+                                          "done":  "설치를 마쳤습니다. 게임의 표시 언어는 일본어를 권장합니다."
+                                      },
+                                      {
+                                          "id":  "restore",
+                                          "label":  "원상복구",
+                                          "run":  "Patch.ps1",
+                                          "args":  [
+                                                       "-Mode",
+                                                       "Restore",
+                                                       "-GameDir",
+                                                       "{dir}"
+                                                   ],
+                                          "confirm":  "한글패치를 지우고 원본으로 되돌릴까요?",
+                                          "done":  "원본으로 되돌렸습니다."
+                                      }
+                                  ]
+                  }
+              ]
+}

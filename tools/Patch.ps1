@@ -1,6 +1,6 @@
 ﻿param(
     [Parameter(Mandatory=$true)][ValidateSet('Install','Restore')][string]$Mode,
-    [string]$GameDir='F:\Steam\steamapps\common\hackGU'
+    [string]$GameDir=''
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -20,14 +20,57 @@ function Copy-CpkRange($InputStream, $OutputStream, [long]$Length) {
 function Test-GameClosed {
     if (Get-Process -Name hackGU -ErrorAction SilentlyContinue) { throw '게임을 먼저 종료하세요.' }
 }
+# 게임 폴더 확인과 탐색. 드라이브 문자를 가정하지 않고, 없는 드라이브나 잘못된 경로에서도 오류를 내지 않는다.
+# (Join-Path 는 없는 드라이브를 만나면 바로 멈추므로 쓰지 않는다.)
+function Test-GameDir([string]$Dir) {
+    if ([string]::IsNullOrWhiteSpace($Dir)) { return $false }
+    try { return [IO.Directory]::Exists([IO.Path]::Combine($Dir, 'cpk')) } catch { return $false }
+}
+function Find-GameDir {
+    $roots = New-Object System.Collections.Generic.List[string]
+    foreach ($v in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) { if ($v) { $roots.Add([IO.Path]::Combine($v, 'Steam')) } }
+    foreach ($d in [IO.DriveInfo]::GetDrives()) {
+        try { if ($d.DriveType -ne [IO.DriveType]::Fixed -or -not $d.IsReady) { continue } } catch { continue }
+        foreach ($s in 'Steam', 'SteamLibrary', 'Program Files (x86)\Steam', 'Program Files\Steam', 'Games\Steam', 'Games\SteamLibrary', 'Games') { $roots.Add($d.Name + $s) }
+    }
+    $libs = New-Object System.Collections.Generic.List[string]
+    foreach ($r in $roots) {
+        try {
+            if (-not [IO.Directory]::Exists([IO.Path]::Combine($r, 'steamapps'))) { continue }
+            $libs.Add($r)
+            $vdf = [IO.Path]::Combine($r, 'steamapps\libraryfolders.vdf')
+            if (-not [IO.File]::Exists($vdf)) { continue }
+            foreach ($m in [regex]::Matches([IO.File]::ReadAllText($vdf), '(?im)^\s*"(?:path|\d+)"\s+"([^"\r\n]+)"')) {
+                $libs.Add(($m.Groups[1].Value -replace '\\\\', '\'))
+            }
+        } catch {}
+    }
+    foreach ($lib in $libs) {
+        try {
+            $cand = [IO.Path]::Combine($lib, 'steamapps\common\hackGU')
+            if (Test-GameDir $cand) { return $cand }
+        } catch {}
+    }
+    return ''
+}
 $zip = $null
 $jobs = @()
 $done = @()
 $committed = $false
 try {
     Test-GameClosed
-    if (-not (Test-Path -LiteralPath (Join-Path $GameDir 'cpk') -PathType Container)) {
-        $GameDir = (Read-Host 'hackGU 설치 폴더의 전체 경로를 입력하세요').Trim('"')
+    $GameDir = ([string]$GameDir).Trim().Trim('"')
+    if ($GameDir) {
+        if (-not (Test-GameDir $GameDir)) { throw "지정한 폴더에 cpk 폴더가 없습니다. hackGU 설치 폴더를 지정하세요. $GameDir" }
+    } else {
+        $GameDir = Find-GameDir
+        if ($GameDir) { Write-Host "게임 폴더를 찾았습니다. $GameDir" }
+        else {
+            Write-Host '게임 폴더를 자동으로 찾지 못했습니다.'
+            Write-Host 'Steam 라이브러리에서 게임 우클릭 > 관리 > 로컬 파일 보기로 열리는 폴더의 경로를 붙여 넣으세요.'
+            $GameDir = ([string](Read-Host 'hackGU 설치 폴더의 전체 경로를 입력하세요')).Trim().Trim('"')
+            if (-not (Test-GameDir $GameDir)) { throw "cpk 폴더가 들어 있는 hackGU 설치 폴더가 아닙니다. $GameDir" }
+        }
     }
     $root = (Get-Item -LiteralPath $GameDir).FullName
     $cpk = (Get-Item -LiteralPath (Join-Path $root 'cpk')).FullName
